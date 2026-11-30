@@ -2,10 +2,11 @@
 
 ## Reporting a vulnerability
 
-Use this repository's private vulnerability reporting feature if GitHub offers
-it to you. If the feature is unavailable, ask the repository owner through
-GitHub to arrange a private reporting channel. Share only enough information
-to establish contact until the channel is confirmed.
+This repository is private. GitHub's built-in private vulnerability reporting
+is available for public repositories. Ask the repository owner to arrange a
+private channel. If you need to use a GitHub issue to make contact, ask only
+for the owner's preferred private reporting channel. Wait for the owner to
+confirm the channel before sharing vulnerability details.
 
 In the private report, include the affected component, sanitized reproduction,
 expected trust boundary, and suggested mitigation when available. Keep tokens,
@@ -14,16 +15,13 @@ pull requests.
 
 ## Supported versions
 
-No stable release or tag is currently published. Until a release is published,
-the current default `main` branch is the only supported line for security fixes.
-A release's notes will identify any supported release version; older versions
-receive no guaranteed fixes.
+This project is an unsupported pilot. There are no supported versions,
+including the current `main` branch.
 
 ## Response targets
 
-The proposed maintainer targets are acknowledgement within 7 calendar days
-and initial triage or a next-steps decision within 14 calendar days. These
-targets depend on maintainer availability.
+The maintainer handles reports on a best-effort basis, with no guaranteed
+acknowledgement or triage times.
 
 ## Safe disclosure
 
