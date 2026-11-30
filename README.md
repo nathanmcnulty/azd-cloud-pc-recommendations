@@ -1,6 +1,6 @@
 # Cloud PC operational recommendations and alerts
 
-This Azure Developer CLI (`azd`) template turns Windows 365 and Cloud PC operational signals into administrator actions. It complements the recommendations experience in Intune; it does not rebuild that dashboard.
+This private Azure Developer CLI (`azd`) template turns Windows 365 and Cloud PC operational signals into administrator actions. It complements the recommendations experience in Intune; it does not rebuild that dashboard.
 
 The first milestone is a scheduled, dry-run-by-default monitor for:
 

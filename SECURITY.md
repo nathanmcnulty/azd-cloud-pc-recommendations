@@ -2,16 +2,15 @@
 
 ## Reporting a vulnerability
 
-Report suspected vulnerabilities privately through GitHub's private vulnerability
-reporting or Security Advisories channel for this repository. Do not open a
-public issue containing tokens, tenant identifiers, credentials, or other
-sensitive data. Include the affected component, sanitized reproduction,
-expected trust boundary, and suggested mitigation when available.
+Use this repository's private vulnerability reporting feature if GitHub offers
+it to you. If the feature is unavailable, ask the repository owner through
+GitHub to arrange a private reporting channel. Share only enough information
+to establish contact until the channel is confirmed.
 
-If private reporting is unavailable, contact the repository owner through the
-public GitHub profile with only the minimum information needed to establish
-contact. Do not include private contact details or sensitive tenant data in this
-policy.
+In the private report, include the affected component, sanitized reproduction,
+expected trust boundary, and suggested mitigation when available. Keep tokens,
+tenant identifiers, credentials, and other sensitive data out of issues and
+pull requests.
 
 ## Supported versions
 
@@ -22,9 +21,9 @@ receive no guaranteed fixes.
 
 ## Response targets
 
-The sole maintainer aims to acknowledge a private report within 7 calendar days
-and provide an initial triage or next-steps decision within 14 calendar days.
-These are targets, not a guarantee of emergency staffing or remediation time.
+The proposed maintainer targets are acknowledgement within 7 calendar days
+and initial triage or a next-steps decision within 14 calendar days. These
+targets depend on maintainer availability.
 
 ## Safe disclosure
 
