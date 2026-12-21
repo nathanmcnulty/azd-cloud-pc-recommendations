@@ -39,6 +39,13 @@ jobs:
       - name: Install existing runtime dependencies for transport and handler tests
         shell: pwsh
         run: python -m pip install -r .\src\cloud-pc-monitor\requirements.txt
+      - name: Install Azure Developer CLI
+        uses: Azure/setup-azd@413f112a14d9b57e38ed09d704c451124cd4ff08 # v2.4.1
+        with:
+          version: 1.40.0
+      - name: Verify the Python Functions source package
+        shell: pwsh
+        run: python .\scripts\test_function_package.py
       - name: Validate Bicep, hooks, Python, and fixtures
         shell: pwsh
         run: .\scripts\validate.ps1
