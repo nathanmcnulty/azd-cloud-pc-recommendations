@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit
 
 try:
     import requests
@@ -21,10 +22,10 @@ class GraphApiError(RuntimeError):
 
     def __init__(self, method: str, url: str, status_code: int, detail: str):
         self.method = method
-        self.url = url
+        self.url = url.split("?", 1)[0]
         self.status_code = status_code
         self.detail = detail
-        super().__init__(f"Graph {method} {url} returned HTTP {status_code}: {detail}")
+        super().__init__(f"Graph {method} {self.url} returned HTTP {status_code}: {detail}")
 
 
 @dataclass
@@ -41,6 +42,7 @@ class GraphClient:
     """Microsoft Graph REST client using an Entra credential."""
 
     _RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+    _MAX_PAGES = 1000
 
     def __init__(
         self,
@@ -146,9 +148,11 @@ class GraphClient:
             "/deviceManagement/virtualEndpoint/report/"
             "retrieveCloudPcRecommendationReports"
         )
+        url = self._url(path, "v1.0")
         rows: list[dict[str, Any]] = []
         seen_pages: set[str] = set()
-        for page in range(1000):
+        total_rows: int | None = None
+        for _ in range(self._MAX_PAGES):
             response = self.post_json(
                 path,
                 api_version="v1.0",
@@ -166,31 +170,37 @@ class GraphClient:
                         "RecommendedPlanName",
                     ],
                     "search": "",
-                    "skip": page * page_size,
+                    "skip": len(rows),
                     "top": page_size,
                 },
             )
-            raw_rows = None
-            if isinstance(response, dict):
-                raw_rows = response.get("value")
-                if raw_rows is None:
-                    raw_rows = response.get("Values", response.get("values"))
-            if not isinstance(raw_rows, list):
-                raise GraphApiError("POST", self._url(path, "v1.0"), 200, "report page was not an array")
-            page_rows = parse_report_payload(response)
-            if len(page_rows) != len(raw_rows):
-                raise GraphApiError("POST", self._url(path, "v1.0"), 200, "report page contained malformed rows")
+            try:
+                page_rows = parse_report_payload(response)
+            except ValueError as exc:
+                raise GraphApiError("POST", url, 200, str(exc)) from None
+            if "TotalRowCount" in response:
+                page_total = response["TotalRowCount"]
+                if type(page_total) is not int or page_total < 0 or (
+                    total_rows is not None and page_total != total_rows
+                ):
+                    raise GraphApiError("POST", url, 200, "report row count was invalid or changed")
+                total_rows = page_total
             if len(page_rows) > page_size:
-                raise GraphApiError("POST", self._url(path, "v1.0"), 200, "report page exceeded requested size")
+                raise GraphApiError("POST", url, 200, "report page exceeded requested size")
             if page_rows:
                 signature = json.dumps(page_rows, sort_keys=True, default=str)
                 if signature in seen_pages:
-                    raise GraphApiError("POST", self._url(path, "v1.0"), 200, "report pagination repeated a page")
+                    raise GraphApiError("POST", url, 200, "report pagination repeated a page")
                 seen_pages.add(signature)
             rows.extend(page_rows)
-            if len(page_rows) < page_size:
+            if total_rows is not None:
+                if len(rows) == total_rows:
+                    return rows
+                if len(rows) > total_rows or not page_rows:
+                    raise GraphApiError("POST", url, 200, "report did not match its declared row count")
+            elif len(page_rows) < page_size:
                 return rows
-        raise GraphApiError("POST", self._url(path, "v1.0"), 200, "report pagination exceeded 1000 pages")
+        raise GraphApiError("POST", url, 200, "report pagination exceeded the page limit")
 
     def get_collection(
         self,
@@ -201,24 +211,35 @@ class GraphClient:
         headers: Mapping[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         url = self._url(path, api_version)
+        collection_url = url
         items: list[dict[str, Any]] = []
-        first_request = True
-        while url:
+        seen_urls: set[str] = set()
+        for page in range(self._MAX_PAGES):
+            if url in seen_urls:
+                raise GraphApiError("GET", collection_url, 200, "collection pagination repeated a link")
+            seen_urls.add(url)
             response = self._request(
                 "GET",
                 url,
-                params=params if first_request else None,
+                params=params if page == 0 else None,
                 headers=headers,
             )
-            first_request = False
-            payload = response.json()
-            values = payload.get("value", []) if isinstance(payload, dict) else []
-            if not isinstance(values, list):
-                raise GraphApiError("GET", url, response.status_code, "value was not an array")
-            items.extend(item for item in values if isinstance(item, dict))
-            next_link = payload.get("@odata.nextLink") if isinstance(payload, dict) else None
-            url = next_link if isinstance(next_link, str) and next_link else ""
-        return items
+            try:
+                payload = response.json()
+            except ValueError:
+                raise GraphApiError("GET", collection_url, response.status_code, "response was not JSON") from None
+            if not isinstance(payload, dict) or "error" in payload or not isinstance(payload.get("value"), list):
+                raise GraphApiError("GET", collection_url, response.status_code, "collection value was not an array")
+            if any(not isinstance(item, dict) for item in payload["value"]):
+                raise GraphApiError("GET", collection_url, response.status_code, "collection contained malformed rows")
+            items.extend(payload["value"])
+            if "@odata.nextLink" not in payload:
+                return items
+            next_link = payload["@odata.nextLink"]
+            if not _matches_collection(next_link, collection_url):
+                raise GraphApiError("GET", collection_url, response.status_code, "invalid collection continuation")
+            url = next_link
+        raise GraphApiError("GET", collection_url, 200, "collection pagination exceeded the page limit")
 
     def post_json(
         self,
@@ -259,24 +280,23 @@ class GraphClient:
                 url,
                 headers=headers,
                 timeout=self.timeout_seconds,
+                allow_redirects=False,
                 **kwargs,
             )
             if response.status_code not in self._RETRYABLE_STATUS_CODES:
-                if not response.ok:
-                    detail = (response.text or "").replace("\n", " ")[:500]
-                    raise GraphApiError(method, url, response.status_code, detail)
+                if not 200 <= response.status_code < 300:
+                    raise GraphApiError(method, url, response.status_code, "request failed")
                 return response
 
             if attempt >= self.max_retries:
-                detail = (response.text or "").replace("\n", " ")[:500]
-                raise GraphApiError(method, url, response.status_code, detail)
+                raise GraphApiError(method, url, response.status_code, "retry limit reached")
 
             retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
             delay = retry_after if retry_after is not None else min(60.0, 2**attempt)
             logging.warning(
                 "Graph request %s %s returned %s; retrying in %.1fs.",
                 method,
-                url,
+                url.split("?", 1)[0],
                 response.status_code,
                 delay,
             )
@@ -285,31 +305,56 @@ class GraphClient:
         raise AssertionError("unreachable")
 
 
+def _matches_collection(link: Any, collection_url: str) -> bool:
+    if not isinstance(link, str) or not link or any(ord(char) <= 32 for char in link):
+        return False
+    try:
+        current = urlsplit(collection_url)
+        target = urlsplit(link)
+        return (
+            target.scheme == current.scheme == "https"
+            and target.hostname == current.hostname
+            and target.hostname is not None
+            and (443 if target.port is None else target.port)
+            == (443 if current.port is None else current.port)
+            and target.username is None
+            and target.password is None
+            and not target.fragment
+            and target.path.rstrip("/").casefold() == current.path.rstrip("/").casefold()
+        )
+    except ValueError:
+        return False
+
+
 def parse_report_payload(payload: Any) -> list[dict[str, Any]]:
     """Convert the Graph report stream-shaped JSON into ordinary rows."""
 
-    if isinstance(payload, dict) and isinstance(payload.get("value"), list):
-        return [item for item in payload["value"] if isinstance(item, dict)]
-    if not isinstance(payload, dict):
-        return []
+    if not isinstance(payload, dict) or "error" in payload:
+        raise ValueError("report response was not a valid object")
+    if "value" in payload:
+        if not isinstance(payload["value"], list):
+            raise ValueError("report page was not an array")
+        if any(not isinstance(item, dict) for item in payload["value"]):
+            raise ValueError("report page contained malformed rows")
+        return payload["value"]
 
-    schema = payload.get("Schema") or payload.get("schema") or []
-    values = payload.get("Values") or payload.get("values") or []
+    schema = payload.get("Schema", payload.get("schema"))
+    values = payload.get("Values", payload.get("values"))
+    if not isinstance(schema, list) or not isinstance(values, list):
+        raise ValueError("report schema or page was not an array")
     columns = []
     for item in schema:
-        if isinstance(item, dict):
-            column = item.get("Column") or item.get("column")
-            if column:
-                columns.append(str(column))
+        column = item.get("Column", item.get("column")) if isinstance(item, dict) else None
+        if not isinstance(column, str) or not column.strip():
+            raise ValueError("report schema contained an invalid column")
+        columns.append(column)
+    if len({column.casefold() for column in columns}) != len(columns):
+        raise ValueError("report schema contained duplicate columns")
     rows: list[dict[str, Any]] = []
     for value_row in values:
-        if isinstance(value_row, list):
-            rows.append(
-                {
-                    column: value_row[index] if index < len(value_row) else None
-                    for index, column in enumerate(columns)
-                }
-            )
+        if not columns or not isinstance(value_row, list) or len(value_row) != len(columns):
+            raise ValueError("report page contained malformed rows")
+        rows.append(dict(zip(columns, value_row)))
     return rows
 
 
