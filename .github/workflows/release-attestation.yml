@@ -97,15 +97,36 @@ jobs:
           echo "path=${archive}" >> "${GITHUB_OUTPUT}"
           echo "name=${repository}-${safe_tag}" >> "${GITHUB_OUTPUT}"
 
-      - name: Upload source release bundle
+      - name: Generate SLSA provenance attestation
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: ${{ steps.bundle.outputs.path }}
+
+      - name: Verify source provenance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ steps.verify_tag.outputs.commit }}
+          ARCHIVE: ${{ steps.bundle.outputs.path }}
+          ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "${ARCHIVE}" || ! -s "${ATTESTATION_BUNDLE}" ]]; then
+            echo "The source archive and generated attestation bundle are required." >&2
+            exit 1
+          fi
+          gh attestation verify "${ARCHIVE}" --bundle "${ATTESTATION_BUNDLE}" \
+            --hostname github.com --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-attestation.yml" \
+            --signer-digest "${VERIFIED_COMMIT}" --source-ref "${GITHUB_REF}" \
+            --source-digest "${VERIFIED_COMMIT}" --predicate-type https://slsa.dev/provenance/v1 \
+            --cert-oidc-issuer https://token.actions.githubusercontent.com --deny-self-hosted-runners
+
+      - name: Upload verified source release bundle
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ steps.bundle.outputs.name }}
           path: ${{ steps.bundle.outputs.path }}
           if-no-files-found: error
           retention-days: 90
-
-      - name: Generate SLSA provenance attestation
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-path: ${{ steps.bundle.outputs.path }}
