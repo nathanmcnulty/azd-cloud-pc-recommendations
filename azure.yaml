@@ -12,6 +12,11 @@ services:
     language: python
     host: function
     remoteBuild: true
+    hooks:
+      prepackage:
+        posix:
+          shell: sh
+          run: sh ../../scripts/assert-source-package-modes.sh
 hooks:
   preprovision:
     windows:
