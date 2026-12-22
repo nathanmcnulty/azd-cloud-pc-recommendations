@@ -126,6 +126,7 @@ class GraphClient:
             api_version=api_version,
             params={"$select": select, "$top": str(page_size)},
             headers={"Prefer": "include-unknown-enum-members"},
+            require_id=True,
         )
 
     def get_managed_devices(self, *, page_size: int = 100) -> list[dict[str, Any]]:
@@ -139,6 +140,7 @@ class GraphClient:
                 ),
                 "$top": str(page_size),
             },
+            require_id=True,
         )
 
     def get_recommendations(self, *, page_size: int = 100) -> list[dict[str, Any]]:
@@ -178,6 +180,12 @@ class GraphClient:
                 page_rows = parse_report_payload(response)
             except ValueError as exc:
                 raise GraphApiError("POST", url, 200, str(exc)) from None
+            for row in page_rows:
+                identifiers = [value for key, value in row.items() if key.casefold() == "cloudpcid"]
+                if not identifiers or any(
+                    not _valid_join_id(value) or value != identifiers[0] for value in identifiers
+                ):
+                    raise GraphApiError("POST", url, 200, "report row lacked a valid Cloud PC ID")
             if "TotalRowCount" in response:
                 page_total = response["TotalRowCount"]
                 if type(page_total) is not int or page_total < 0 or (
@@ -209,6 +217,7 @@ class GraphClient:
         api_version: str | None = None,
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
+        require_id: bool = False,
     ) -> list[dict[str, Any]]:
         url = self._url(path, api_version)
         collection_url = url
@@ -232,6 +241,8 @@ class GraphClient:
                 raise GraphApiError("GET", collection_url, response.status_code, "collection value was not an array")
             if any(not isinstance(item, dict) for item in payload["value"]):
                 raise GraphApiError("GET", collection_url, response.status_code, "collection contained malformed rows")
+            if require_id and any(not _valid_join_id(item.get("id")) for item in payload["value"]):
+                raise GraphApiError("GET", collection_url, response.status_code, "collection row lacked a valid ID")
             items.extend(payload["value"])
             if "@odata.nextLink" not in payload:
                 return items
@@ -303,6 +314,10 @@ class GraphClient:
             self.sleeper(delay)
 
         raise AssertionError("unreachable")
+
+
+def _valid_join_id(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and value == value.strip()
 
 
 def _matches_collection(link: Any, collection_url: str) -> bool:

@@ -13,6 +13,7 @@ from cloudpc_monitor.graph_client import (  # noqa: E402
     GraphClient,
     parse_report_payload,
 )
+from cloudpc_monitor.config import Settings  # noqa: E402
 
 
 class FakeCredential:
@@ -119,6 +120,48 @@ class GraphClientTests(unittest.TestCase):
         ):
             with self.subTest(payload=payload), self.assertRaises(ValueError):
                 parse_report_payload(payload)
+
+    def test_report_rejects_later_page_without_join_id(self) -> None:
+        session = FakeSession([
+            FakeResponse(200, {"TotalRowCount": 2, "Schema": [{"Column": "CloudPcId"}], "Values": [["pc-1"]]}),
+            FakeResponse(200, {"TotalRowCount": 2, "Schema": [{"Column": "OtherField"}], "Values": [["pc-2"]]}),
+        ])
+        client = GraphClient(credential=FakeCredential(), session=session)
+        with self.assertRaisesRegex(GraphApiError, "valid Cloud PC ID"):
+            client.get_recommendations(page_size=5)
+        self.assertEqual(len(session.calls), 2)
+
+    def test_report_accepts_id_aliases_and_optional_column_variation(self) -> None:
+        client = GraphClient(credential=FakeCredential(), session=FakeSession([
+            FakeResponse(200, {"TotalRowCount": 2, "value": [{"CloudPcId": "pc-1", "UsageInsight": "Unused"}]}),
+            FakeResponse(200, {"TotalRowCount": 2, "value": [{"cloudPcId": "pc-2"}]}),
+        ]))
+        self.assertEqual(client.get_recommendations(page_size=5), [
+            {"CloudPcId": "pc-1", "UsageInsight": "Unused"}, {"cloudPcId": "pc-2"},
+        ])
+
+    def test_cloud_pc_inventory_requires_usable_ids(self) -> None:
+        for row in ({}, {"id": None}, {"id": []}, {"id": True}, {"id": " "}, {"id": " pc-1 "}):
+            with self.subTest(row=row):
+                client = GraphClient(credential=FakeCredential(), session=FakeSession([
+                    FakeResponse(200, {"value": [row]}),
+                ]))
+                with self.assertRaisesRegex(GraphApiError, "valid ID"):
+                    client.get_cloud_pcs()
+
+    def test_optional_sources_discard_invalid_rows_and_surface_warnings(self) -> None:
+        client = GraphClient(credential=FakeCredential(), session=FakeSession([
+            FakeResponse(200, {"value": [{"id": "pc-1"}]}),
+            FakeResponse(200, {"value": [{"id": []}]}),
+            FakeResponse(200, {"TotalRowCount": 1, "value": [{"cloudPcId": True}]}),
+        ]))
+        snapshot = client.collect(Settings.from_environment({"CLOUD_PC_RECOMMENDATIONS_ENABLED": "true"}))
+        self.assertEqual(snapshot.cloud_pcs, [{"id": "pc-1"}])
+        self.assertEqual(snapshot.managed_devices, [])
+        self.assertEqual(snapshot.recommendations, [])
+        self.assertEqual(len(snapshot.warnings), 2)
+        self.assertIn("Managed-device collection failed", snapshot.warnings[0])
+        self.assertIn("Recommendation report collection failed", snapshot.warnings[1])
 
     def test_collection_paginates_and_retries_throttling(self) -> None:
         next_url = "https://graph.microsoft.com/v1.0/items?$skiptoken=opaque%2Bcursor"
