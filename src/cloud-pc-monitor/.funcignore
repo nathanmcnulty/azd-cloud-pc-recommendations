@@ -1,6 +1,12 @@
 .venv/
+venv/
 __pycache__/
+.pytest_cache/
+.python_packages/
 tests/
+.env
+.env.*
 local.settings.json
+local.settings.json.example
 *.pyc
 *.pyo
