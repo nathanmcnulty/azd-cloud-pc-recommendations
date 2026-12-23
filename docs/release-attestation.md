@@ -1,6 +1,6 @@
 # Release attestation
 
-**First-release gate.** This repository is currently private and owned by a personal account. GitHub requires Enterprise Cloud for artifact attestations in private or internal repositories. Personal plans are GitHub Free and GitHub Pro, so the current private repository is ineligible. Public repositories support artifact attestations. Confirm eligibility before pushing the first release tag. The Reference validator checks workflow source, so clearing its workflow finding leaves this runtime prerequisite open. [GitHub artifact attestation prerequisites](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) · [GitHub plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans#individual-plans)
+**First-release gate.** This repository is public and eligible for GitHub artifact attestations. Before the first release tag, confirm the effective tag rules and approve the exact signer and release operator. An offline workflow audit does not establish that hosted OIDC, attestation, verification, or publication worked for a real tag. Keep first-release approval and verification separate from workflow source approval. [GitHub artifact attestation prerequisites](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
 
 ## Publishing on a supported repository
 
