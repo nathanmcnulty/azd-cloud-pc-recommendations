@@ -46,3 +46,13 @@ Local tests prove parsing, rule behavior, retries, state transitions, and payloa
 - Azure RBAC propagation, Function deployment, or Blob/Table data-plane access.
 
 Those require a deliberately scoped Azure environment and a human review of the selected tenant, subscription, resource group, identities, permissions, thresholds, and notification destination.
+
+## Release source validation
+
+Run the [Reference release-integrity validator](https://github.com/nathanmcnulty/azd-reference/blob/main/tooling/Test-AzdReleaseIntegrity.ps1) from a local Reference checkout against this repository before reviewing workflow changes.
+
+```powershell
+& '<azd-reference>/tooling/Test-AzdReleaseIntegrity.ps1' -RepositoryRoot (Get-Location).Path -AsJson
+```
+
+The [release attestation guide](release-attestation.md) covers platform eligibility, publishing, and verification of the finished bundle.
