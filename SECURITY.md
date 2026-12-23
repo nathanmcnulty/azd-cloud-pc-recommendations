@@ -2,11 +2,11 @@
 
 ## Reporting a vulnerability
 
-This repository is private. GitHub's built-in private vulnerability reporting
-is available for public repositories. Ask the repository owner to arrange a
-private channel. If you need to use a GitHub issue to make contact, ask only
-for the owner's preferred private reporting channel. Wait for the owner to
-confirm the channel before sharing vulnerability details.
+This repository is public. To submit a confidential report, use **Report a
+vulnerability** on the repository's Security tab when available. Otherwise,
+ask the repository owner to arrange a private channel. If you use a GitHub
+issue to make contact, ask only for the preferred private reporting channel.
+Wait for the owner to confirm the channel before sharing vulnerability details.
 
 In the private report, include the affected component, sanitized reproduction,
 expected trust boundary, and suggested mitigation when available. Keep tokens,
