@@ -35,16 +35,23 @@ class ReleaseAttestationTests(unittest.TestCase):
         block = block.split("      - name:", 1)[0]
         match = re.search(r"(?m)^        run: \|\n((?:          [^\n]*\n)+)", block)
         self.assertIsNotNone(match)
-        script = textwrap.dedent(match[1])
+        # Shadow the CLI in Bash itself so the verifier fixture works without
+        # Unix executable permissions or a temporary PATH on Windows.
+        stub = r'''gh() {
+    printf '%s\0' "$@" > "$CALL_LOG"
+    return "$VERIFY_STATUS"
+}
+'''
+        script = stub + textwrap.dedent(match[1])
+        bash = "bash"
+        if os.name == "nt":
+            # Git for Windows ships Bash beside its own cmd and mingw64 trees.
+            # The Windows system Bash launcher may resolve to WSL instead.
+            git_exec_path = subprocess.check_output(["git", "--exec-path"], text=True).strip()
+            bash = str(Path(git_exec_path).parents[2] / "bin" / "bash.exe")
 
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            verifier = root / "gh"
-            verifier.write_text(
-                "#!/bin/bash\nprintf '%s\\0' \"$@\" > \"$CALL_LOG\"\nexit \"$VERIFY_STATUS\"\n",
-                encoding="utf-8",
-            )
-            verifier.chmod(0o700)
             archive = root / "source archive.tar.gz"
             bundle = root / "attestation.json"
             archive.write_text("synthetic archive", encoding="utf-8")
@@ -54,26 +61,30 @@ class ReleaseAttestationTests(unittest.TestCase):
             commit = "a" * 40
             ref = "refs/tags/v1.2.3"
             env = {
-                "PATH": str(root) + os.pathsep + os.defpath,
+                key: os.environ[key]
+                for key in ("PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "TEMP", "TMP")
+                if key in os.environ
+            }
+            env.update({
                 "GITHUB_REPOSITORY": repository,
                 "GITHUB_REF": ref,
                 "VERIFIED_COMMIT": commit,
-                "ARCHIVE": str(archive),
-                "ATTESTATION_BUNDLE": str(bundle),
-                "CALL_LOG": str(log),
+                "ARCHIVE": archive.as_posix(),
+                "ATTESTATION_BUNDLE": bundle.as_posix(),
+                "CALL_LOG": log.as_posix(),
                 "VERIFY_STATUS": "0",
-            }
+            })
 
             def run_verifier():
                 return subprocess.run(
-                    ["bash", "--noprofile", "--norc", "-c", script],
+                    [bash, "--noprofile", "--norc", "-c", script],
                     env=env, capture_output=True, text=True, check=False,
                 )
 
             result = run_verifier()
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
             self.assertEqual(log.read_bytes().decode().rstrip("\0").split("\0"), [
-                "attestation", "verify", str(archive), "--bundle", str(bundle),
+                "attestation", "verify", archive.as_posix(), "--bundle", bundle.as_posix(),
                 "--hostname", "github.com", "--repo", repository,
                 "--signer-workflow", f"{repository}/.github/workflows/release-attestation.yml",
                 "--signer-digest", commit, "--source-ref", ref, "--source-digest", commit,
