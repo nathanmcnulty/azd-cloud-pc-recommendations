@@ -1,13 +1,32 @@
-# Security
+# Security policy
 
 ## Reporting a vulnerability
 
-This is a private work-in-progress repository. Use GitHub's private vulnerability reporting channel when available, or contact the repository owner privately. Do not disclose tokens, tenant identifiers, credentials, or other sensitive data in an issue or pull request.
+This repository is public. To submit a confidential report, use **Report a
+vulnerability** on the repository's Security tab when available. Otherwise,
+ask the repository owner to arrange a private channel. If you use a GitHub
+issue to make contact, ask only for the preferred private reporting channel.
+Wait for the owner to confirm the channel before sharing vulnerability details.
 
-## Scope
+In the private report, include the affected component, sanitized reproduction,
+expected trust boundary, and suggested mitigation when available. Keep tokens,
+tenant identifiers, credentials, and other sensitive data out of issues and
+pull requests.
 
-This template reads Cloud PC and Intune operational data and stores alert state and compact audit exports in its own Azure resources. It must not be used to bypass Intune, Windows 365, Microsoft Graph, or tenant administrator approval boundaries.
+## Supported versions
 
-Never commit credentials, signing keys, webhook URLs, access tokens, connection strings, tenant exports, or production configuration. The default deployment is dry-run and the first milestone contains no remediation implementation.
+This project is an unsupported pilot. There are no supported versions,
+including the current `main` branch.
 
-Report behavior that could expose Cloud PC inventory, user identifiers, audit exports, or notification destinations privately. Include the affected commit and a sanitized reproduction; do not attach secrets or live tenant data.
+## Response targets
+
+The maintainer handles reports on a best-effort basis, with no guaranteed
+acknowledgement or triage times.
+
+## Safe disclosure
+
+Keep vulnerability details private until impact has been assessed and a fix,
+mitigation, or coordinated disclosure decision is available. Do not publish
+credentials, signing keys, tenant-specific values, webhook URLs, access tokens,
+connection strings, tenant exports, or production configuration in issues,
+pull requests, examples, or release bundles.
