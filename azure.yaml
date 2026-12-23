@@ -12,6 +12,14 @@ services:
     language: python
     host: function
     remoteBuild: true
+    hooks:
+      prepackage:
+        windows:
+          shell: pwsh
+          run: Write-Verbose 'Source package mode validation applies on POSIX hosts.'
+        posix:
+          shell: sh
+          run: sh ../../scripts/assert-source-package-modes.sh
 hooks:
   preprovision:
     windows:
