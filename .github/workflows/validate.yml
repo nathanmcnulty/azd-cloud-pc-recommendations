@@ -20,16 +20,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select PowerShell 7.6.6
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          runtime="$(cygpath -u "$RUNNER_TEMP")/powershell-7.6.6"
-          archive="$runtime.zip"
-          mkdir "$runtime"
-          curl --fail --location --output "$archive" 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip'
-          echo "02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860  $archive" | sha256sum --check
-          unzip -q "$archive" -d "$runtime"
-          cygpath -w "$runtime" >> "$GITHUB_PATH"
+          $runtime = Join-Path $env:RUNNER_TEMP 'powershell-7.6.6'
+          $archive = "$runtime.zip"
+          Invoke-WebRequest -Uri 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip' -OutFile $archive
+          $expected = '02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw 'The pinned PowerShell archive SHA-256 did not match.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $runtime
+          $runtime >> $env:GITHUB_PATH
       - name: Assert selected PowerShell runtime
         shell: pwsh
         run: |
@@ -39,6 +40,26 @@ jobs:
       - name: Install existing runtime dependencies for transport and handler tests
         shell: pwsh
         run: python -m pip install -r .\src\cloud-pc-monitor\requirements.txt
+      - name: Select Azure Developer CLI 1.40.0
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 'azd-1.40.0'
+          $archive = "$runtime.zip"
+          Invoke-WebRequest -Uri 'https://github.com/Azure/azure-dev/releases/download/azure-dev-cli_1.40.0/azd-windows-amd64.zip' -OutFile $archive
+          $expected = '5f1d61615706b2d37d65d51d0e9cacba4a9d72604d36f10eb3e2e8a134bb70eb'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw 'The pinned Azure Developer CLI archive SHA-256 did not match.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $runtime
+          $binary = Join-Path $runtime 'azd-windows-amd64.exe'
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+            throw 'The pinned Azure Developer CLI archive lacks the Windows x64 executable.'
+          }
+          Move-Item -LiteralPath $binary -Destination (Join-Path $runtime 'azd.exe')
+          $runtime >> $env:GITHUB_PATH
+      - name: Verify the Python Functions source package
+        shell: pwsh
+        run: python .\scripts\test_function_package.py
       - name: Validate Bicep, hooks, Python, and fixtures
         shell: pwsh
         run: .\scripts\validate.ps1

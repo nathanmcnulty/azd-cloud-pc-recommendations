@@ -13,6 +13,10 @@ The validation script checks Bicep compilation, PowerShell syntax, Python compil
 
 The Function project declares its runtime dependencies in [requirements.txt](../src/cloud-pc-monitor/requirements.txt). To run the Function locally, create a local-only `local.settings.json` from the example and install those dependencies into a virtual environment. Never commit that file or a real webhook URL.
 
+Run `python scripts/test_function_package.py` with Azure Developer CLI installed to inspect the source archive produced by `azd package monitor`. The test packages a disposable checkout with synthetic local files and checks that the archive keeps the Function entry point and its remote-build inputs while excluding local settings and prebuilt dependencies. Packaging the fixture requires no Azure sign-in.
+
+On POSIX, the prepackage hook rejects runtime inputs without read permission for owner, group, and others because azd preserves their mode in the source ZIP submitted for remote build. If a checkout has restrictive modes, package from a readable source copy inside a private staging directory. The hook leaves source permissions intact.
+
 ## Fixture coverage
 
 The fixtures cover:
