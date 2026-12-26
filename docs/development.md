@@ -11,6 +11,8 @@ From the repository root:
 
 The validation script checks Bicep compilation, PowerShell syntax, Python compilation, and the standard-library unit tests. The fixture command evaluates four representative Cloud PCs across two passes so the provisioning and stale-device grace periods can activate, then prints the final report to stdout. It forces dry-run and notifications off, so it does not contact Azure, Graph, Teams, or Storage.
 
+The validator runs `python -m tests.run_validation` from the repository root. It discovers `test_*.py` files and fails if a registered module runs no tests, or if any test fails, errors, skips or reports an expected failure. New suites run automatically. Add a required suite to `REQUIRED_MODULES` in `tests/run_validation.py` so its removal also fails validation.
+
 The Function project declares its runtime dependencies in [requirements.txt](../src/cloud-pc-monitor/requirements.txt). To run the Function locally, create a local-only `local.settings.json` from the example and install those dependencies into a virtual environment. Never commit that file or a real webhook URL.
 
 Run `python scripts/test_function_package.py` with Azure Developer CLI installed to inspect the source archive produced by `azd package monitor`. The test packages a disposable checkout with synthetic local files and checks that the archive keeps the Function entry point and its remote-build inputs while excluding local settings and prebuilt dependencies. Packaging the fixture requires no Azure sign-in.

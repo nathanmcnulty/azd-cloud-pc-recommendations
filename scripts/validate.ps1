@@ -52,7 +52,7 @@ finally {
 
 Push-Location $repositoryRoot
 try {
-    python -m unittest discover -s tests -p 'test_*.py'
+    python -m tests.run_validation
     Assert-NativeSuccess -Description 'Python unit tests'
 }
 finally {
