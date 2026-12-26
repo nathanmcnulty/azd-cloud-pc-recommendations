@@ -12,7 +12,7 @@ It keeps durable alert fingerprints, observation grace periods, acknowledgements
 
 ## What is deployed
 
-- A Python 3.11 Azure Function with a timer trigger.
+- A Python 3.14 Azure Function with a timer trigger.
 - A system-assigned managed identity.
 - A dedicated Storage account using identity-based Function host storage, Table Storage state, and private Blob audit exports.
 - Application Insights backed by Log Analytics.

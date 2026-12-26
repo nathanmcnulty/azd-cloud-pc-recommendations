@@ -16,7 +16,7 @@ component lock, deployment, runtime, infrastructure or permissions are changed.
 ## Preserve the Python storage boundary
 
 The consumer's [Bicep](https://github.com/nathanmcnulty/azd-cloud-pc-recommendations/blob/f035b101ebe9c5928dae058ad871979a23b56e1e/infra/main.bicep)
-defines Python 3.11, system-assigned identity, identity-based deployment storage,
+defines Python 3.14, system-assigned identity, identity-based deployment storage,
 `allowSharedKeyAccess: false`, and `AzureWebJobsStorage__credential: managedidentity`
 with Blob, Queue and Table endpoints. It assigns scoped Storage Blob Data Owner,
 Storage Queue Data Contributor and Storage Table Data Contributor roles. The
