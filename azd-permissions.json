@@ -55,7 +55,7 @@
       "evidence": [
         {
           "path": "scripts/Test-Deployment.ps1",
-          "sha256": "ea331d8cf6da9d900a1158789d126335ef44eba81b640d120f62e9adbcacd505"
+          "sha256": "30e60efdb71bae6aeec9a92087c74b36d54f166bf7883b015e2f45d0eaed3efc"
         }
       ],
       "permission": "Existing read access plus Microsoft.Web/sites/config/list/action and selected Table Data Reader authority",

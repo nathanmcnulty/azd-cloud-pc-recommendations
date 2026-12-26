@@ -60,11 +60,13 @@ elif args[:3] == ["storage", "entity", "show"]:
     assert args[args.index("--table-endpoint") + 1] == "https://sttest.table.core.windows.net"
     key = "audit"
 else: raise AssertionError("unexpected command")
-if key != "account": assert args[args.index("--subscription") + 1] == data["account"]["id"]
+if key != "account": assert args[args.index("--subscription") + 1] == data["subscription"]
 if data.get("fail") == key:
     print("synthetic-provider-secret-never-export", file=sys.stderr); sys.exit(7)
 if data.get("malformed") == key: print("{synthetic-provider-secret-never-export"); sys.exit(0)
-print(json.dumps(data[key]))
+if data.get("duplicate") == key:
+    print('{"state":"Disabled",' + json.dumps(data[key])[1:])
+else: print(json.dumps(data[key]))
 '''
 
 
@@ -79,6 +81,7 @@ class DeploymentWrapperTests(unittest.TestCase):
             temp = Path(directory)
             fixture = fixture or healthy()
             fixture["credentialEnv"] = CREDENTIAL_ENV
+            fixture["subscription"] = SUB
             fixture["configDir"] = str(temp / "cached-cli-profile")
             (temp / "fixture.json").write_text(json.dumps(fixture))
             (temp / "wire.py").write_text(STUB)
@@ -196,6 +199,101 @@ class DeploymentWrapperTests(unittest.TestCase):
                 result, report, _ = self.run_wrapper(fixture)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(next(c for c in report["checks"] if c["id"] == "identity.storage-roles")["status"], "fail")
+
+    def assert_rejected(self, fixture, check_id):
+        result, report, calls = self.run_wrapper(fixture, table=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(report["outcome"], "failed")
+        self.assertIn(check_id, [c["id"] for c in report["checks"] if c["status"] == "fail"])
+        if check_id == "context.azure-session":
+            self.assertEqual(len(calls), 1)
+
+    def test_cli_object_and_collection_envelopes_are_not_interchangeable(self):
+        for target, check in (("account", "context.azure-session"), ("function", "infrastructure.function"),
+                              ("storage", "infrastructure.storage"), ("settings", "configuration.host-storage"),
+                              ("roles", "identity.storage-roles"), ("audit", "audit.table-read")):
+            with self.subTest(target=target):
+                fixture = healthy()
+                fixture[target] = [fixture[target]]
+                self.assert_rejected(fixture, check)
+
+        # Duplicate keys must not be collapsed to a single favorable value.
+        fixture = healthy()
+        fixture["duplicate"] = "account"
+        self.assert_rejected(fixture, "context.azure-session")
+
+    def test_wrong_resource_targets_and_coerced_json_values_fail(self):
+        for path, value, check in (
+            (("account", "tenantId"), [TENANT], "context.azure-session"),
+            (("function", "name"), "other-app", "infrastructure.function"),
+            (("storage", "type"), "Microsoft.Web/sites", "infrastructure.storage"),
+            (("function", "properties", "functionAppConfig", "runtime"),
+             [{"name": "python", "version": "3.11"}], "infrastructure.function"),
+            (("function", "id"), [FUNCTION], "infrastructure.function"),
+            (("function", "identity", "principalId"), [PRINCIPAL], "infrastructure.function"),
+            (("function", "properties", "functionAppConfig", "runtime", "version"), 3.11, "infrastructure.function"),
+            (("storage", "properties", "minimumTlsVersion"), ["TLS1_2"], "infrastructure.storage"),
+            (("function", "properties", "functionAppConfig", "deployment", "storage", "authentication", "type"),
+             ["SystemAssignedIdentity"], "configuration.deployment-storage"),
+            (("settings", 0, "value"), ["sttest"], "configuration.host-storage"),
+            (("audit", "RowKey"), ["latest"], "audit.table-read"),
+        ):
+            with self.subTest(path=path):
+                fixture = healthy()
+                parent = fixture
+                for key in path[:-1]:
+                    parent = parent[key]
+                parent[path[-1]] = value
+                self.assert_rejected(fixture, check)
+
+    def test_direct_roles_require_exact_definition_scope_and_principal(self):
+        suffix = f"/providers/Microsoft.Authorization/roleDefinitions/{ROLES[0]}"
+        for field, value in (
+            ("roleDefinitionId", f"/wrong/roleDefinitions/{ROLES[0]}"),
+            ("roleDefinitionId", f"/subscriptions/{TENANT}{suffix}"),
+            ("roleDefinitionId", suffix + "\n"),
+            ("roleDefinitionId", [suffix]),
+            ("principalId", [PRINCIPAL]),
+            ("scope", [STORAGE]),
+        ):
+            with self.subTest(field=field, value=value):
+                fixture = healthy()
+                fixture["roles"][0][field] = value
+                self.assert_rejected(fixture, "identity.storage-roles")
+
+    def test_explicit_provisioning_failures_and_insecure_function_fail(self):
+        for target, field, value in (("function", "provisioningState", "Failed"),
+                                     ("storage", "provisioningState", "Failed"),
+                                     ("function", "httpsOnly", False)):
+            with self.subTest(target=target, field=field):
+                fixture = healthy()
+                fixture[target]["properties"][field] = value
+                self.assert_rejected(fixture, f"infrastructure.{target}")
+
+        fixture = healthy()
+        fixture["storage"]["provisioningState"] = "Failed"
+        self.assert_rejected(fixture, "infrastructure.storage")
+
+    def test_audit_projection_requires_exact_table_keys_and_no_payload(self):
+        for extra in ({"PartitionKey": "Run"}, {"RowKey": "LATEST"}, {"payload": SECRET}):
+            with self.subTest(fields=list(extra)):
+                fixture = healthy()
+                fixture["audit"].update(extra)
+                self.assert_rejected(fixture, "audit.table-read")
+
+    def test_cli_metadata_and_both_builtin_role_definition_paths(self):
+        fixture = healthy()
+        fixture["function"].update(name="func-test", type="Microsoft.Web/sites")
+        fixture["storage"].update(name="sttest", type="Microsoft.Storage/storageAccounts")
+        fixture["function"]["properties"]["httpsOnly"] = True
+        fixture["storage"]["properties"]["provisioningState"] = "Succeeded"
+        fixture["roles"][0]["roleDefinitionId"] = f"/providers/Microsoft.Authorization/roleDefinitions/{ROLES[0]}"
+        fixture["roles"][1]["roleDefinitionId"] = fixture["roles"][1]["roleDefinitionId"].upper()
+        fixture["roles"][2]["scope"] = STORAGE.upper()
+        fixture["audit"].update(Timestamp="2025-01-01T00:00:00Z", etag=SECRET)
+        result, report, _ = self.run_wrapper(fixture, table=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(report["outcome"], "passed")
 
     def test_invalid_inputs_rejected_before_cli(self):
         for key, value in (("TenantId", "not-guid"), ("ResourceGroup", "%COMSPEC%"), ("FunctionAppName", "x&whoami"), ("StorageAccountName", "bad/account")):
