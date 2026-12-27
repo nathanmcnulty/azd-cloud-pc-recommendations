@@ -22,6 +22,12 @@
      --cert-oidc-issuer https://token.actions.githubusercontent.com --deny-self-hosted-runners
    ```
 
-4. Draft a GitHub Release from the existing tag, attach the verified `.tar.gz` unchanged, and publish the draft. Download the published Release asset and verify those bytes with the same command. The workflow stores its bundle in Actions for up to 90 days. Attaching it to the Release makes the same bytes available after that artifact expires. GitHub generates its own source ZIP and tarball links. The workflow's provenance applies only to the separately attached bundle, which consumers can download from Release assets and verify with the same command. [Managing GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [GitHub-generated archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+4. Draft a GitHub Release from the existing tag. Attach the verified `.tar.gz` and, when present, the verified `azd-solution-update.json` unchanged before publishing the draft. Download the published Release assets and verify each file against the same tag and commit. The workflow stores its bundle in Actions for up to 90 days. Attaching the files to the Release makes the same bytes available after that artifact expires. The attestation for the source bundle applies to the separately attached `.tar.gz`. GitHub generates its own source ZIP and tarball links. [Managing GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [GitHub-generated archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
 
 GitHub identifies the pushed tag's commit in the workflow event. The workflow compares that commit and checkout HEAD with the currently observed annotated tag and checks default-branch ancestry before archiving the verified commit. The push event identifies the commit only. A replacement annotation pointing to the same commit can go undetected if tag updates are allowed or bypassed. [GitHub push event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
+
+## Optional update notice
+
+The source release artifact can also contain an independently attested update
+notice. Follow the [upgrade and notice guide](solution-upgrades.md) to opt in
+through the tag annotation and verify the notice alongside the source archive.

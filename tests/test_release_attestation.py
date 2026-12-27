@@ -14,7 +14,7 @@ BUNDLE_OUTPUT = "${{ steps.bundle.outputs.path }}"
 
 
 class ReleaseAttestationTests(unittest.TestCase):
-    def test_upload_uses_the_archive_only_after_verification(self):
+    def test_upload_uses_the_verified_archive_and_optional_attested_notice(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         attestation = workflow.index("      - name: Generate SLSA provenance attestation")
         self.assertIn("      - name: Verify source provenance", workflow)
@@ -26,7 +26,11 @@ class ReleaseAttestationTests(unittest.TestCase):
         self.assertIn(f"subject-path: {BUNDLE_OUTPUT}", workflow[attestation:verification])
         self.assertIn(f"ARCHIVE: {BUNDLE_OUTPUT}", workflow[verification:upload])
         self.assertIn("ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}", workflow[verification:upload])
-        self.assertIn(f"path: {BUNDLE_OUTPUT}", workflow[upload:])
+        notice_attestation = workflow.index("      - name: Attest solution update notice")
+        self.assertLess(notice_attestation, upload)
+        notice_output = "${{ steps.update_notice.outputs.path }}"
+        self.assertIn(f"subject-path: {notice_output}", workflow[notice_attestation:upload])
+        self.assertIn(f"path: |\n            {BUNDLE_OUTPUT}\n            {notice_output}", workflow[upload:])
 
     def test_verifier_requires_exact_provenance_and_propagates_refusal(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")

@@ -49,6 +49,12 @@ The post-provision hook assigns `CloudPC.Read.All` and `DeviceManagementManagedD
 
 The optional recommendation report is disabled by default. Enabling `CLOUD_PC_RECOMMENDATIONS_ENABLED=true` requests the documented `CloudPC.ReadWrite.All` application role because the current report action requires it, even though this template only reads the returned report. Enable it only after reviewing that expanded permission.
 
+## Upgrade an existing project
+
+Use the reviewed target release to preview and apply a local file upgrade.
+The helper preserves azd environment and ownership state. See
+[standalone upgrades and release notices](docs/solution-upgrades.md).
+
 ## Documentation
 
 | Guide | Purpose |
