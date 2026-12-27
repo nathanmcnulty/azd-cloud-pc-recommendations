@@ -12,7 +12,7 @@ It keeps durable alert fingerprints, observation grace periods, acknowledgements
 
 ## What is deployed
 
-- A Python 3.11 Azure Function with a timer trigger.
+- A Python 3.14 Azure Function with a timer trigger.
 - A system-assigned managed identity.
 - A dedicated Storage account using identity-based Function host storage, Table Storage state, and private Blob audit exports.
 - Application Insights backed by Log Analytics.
@@ -48,6 +48,12 @@ azd up
 The post-provision hook assigns `CloudPC.Read.All` and `DeviceManagementManagedDevices.Read.All` to the Function identity when `GRAPH_ROLE_ASSIGNMENTS_ENABLED=true`. Microsoft Graph administrator consent and the operator's authority to create those assignments remain tenant decisions; see [identity and authentication](docs/identity-and-authentication.md).
 
 The optional recommendation report is disabled by default. Enabling `CLOUD_PC_RECOMMENDATIONS_ENABLED=true` requests the documented `CloudPC.ReadWrite.All` application role because the current report action requires it, even though this template only reads the returned report. Enable it only after reviewing that expanded permission.
+
+## Upgrade an existing project
+
+Use the reviewed target release to preview and apply a local file upgrade.
+The helper preserves azd environment and ownership state. See
+[standalone upgrades and release notices](docs/solution-upgrades.md).
 
 ## Documentation
 

@@ -11,7 +11,7 @@
       "evidence": [
         {
           "path": "infra/main.bicep",
-          "sha256": "f8bd6889ae5abb69feaa2afcc41a6b47b0a9abc69e531050e0c2431e98cf52a3"
+          "sha256": "4a9e9cdbda6fec2eefd0265c8ef0f97adf932e2d0dc784158a8e1991a410b77d"
         },
         {
           "path": "src/cloud-pc-monitor/cloudpc_monitor/state.py",
